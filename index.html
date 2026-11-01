@@ -1,0 +1,41 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Remote Pet Feeder</title>
+<style>body{font-family:system-ui,-apple-system,Segoe UI,sans-serif;background:#f5f7fa;color:#17212e;margin:0;padding:28px 14px}.wrap{max-width:520px;margin:auto}h1{text-align:center;font-size:1.9rem}section{background:white;border:1px solid #e0e5eb;border-radius:14px;padding:22px;margin:16px 0;box-shadow:0 2px 9px #18283c09}button{width:100%;background:#1769aa;color:white;border:0;border-radius:11px;padding:17px;font-size:1.3rem;font-weight:700;cursor:pointer}button:disabled{opacity:.45;cursor:wait}.muted{color:#667481}#next{font-size:1.45rem;font-weight:650;margin-top:10px}#feedback{font-size:.95rem;min-height:1.4em;margin:14px 0 0}ol{padding-left:24px;line-height:2}li{border-bottom:1px solid #f0f0f0}small{display:block;color:#607183;margin-top:8px}</style></head>
+<body><main class="wrap"><h1>Remote Pet Feeder</h1><section><button id="feed" disabled>Feed Now</button><p id="feedback" role="status">Connecting...</p></section><section><h2>Next Automatic Feeding</h2><div id="next">Waiting for feeder status</div><small id="health">Device status not yet available</small></section><section><h2>Last Ten Feedings</h2><ol id="history"><li>No completed feedings reported yet</li></ol><small>Shows completed feedings recorded after the new firmware is installed.</small></section></main>
+<script type="module">
+import {initializeApp} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js';
+import {getAuth,signInAnonymously} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js';
+import {getDatabase,ref,onValue,set,serverTimestamp} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-database.js';
+// Paste your Firebase project's Web app configuration here. This public config is NOT a password.
+const firebaseConfig={apiKey:'AIzaSyATmejNhQxGOmjT-ABwRQXV6Vqt1DUlGyA',authDomain:'automated-pet-feeder-1cac2.firebaseapp.com',databaseURL:'https://automated-pet-feeder-1cac2-default-rtdb.firebaseio.com',projectId:'automated-pet-feeder-1cac2',appId:'1:277754658589:web:f3cb8f92cee591f95c6bf4'};
+const base='feeders/feeder1';
+const el=(id)=>document.getElementById(id); const feed=el('feed');
+let db, connected=false, status=null, lastAck=null, pending=false, currentId='';
+const fmt=(sec)=>new Date(sec*1000).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'});
+function paint(){
+ const mode=status?.mode||'UNKNOWN'; const updated=Number(status?.updatedAt||0);
+ const fresh=updated>0 && (Date.now()-updated)<90000 && (Date.now()-updated)>-15000;
+ connected=fresh && mode==='IDLE'; feed.disabled=!connected||pending;
+ el('health').textContent=`Device: ${mode}${fresh?' (online)':' (offline/stale)'}`;
+ if(!fresh || !Number.isFinite(Number(status?.nextSeconds)))el('next').textContent='Unavailable (device offline)';
+ else if(mode==='FAULT')el('next').textContent='Unavailable — motor fault';
+ else {const remain=Number(status.nextSeconds); const at=new Date(Date.now()+remain*1000);el('next').textContent=at.toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'});}
+}
+try{
+ const app=initializeApp(firebaseConfig); db=getDatabase(app); await signInAnonymously(getAuth(app));
+ el('feedback').textContent='Connected to Firebase. Checking feeder...';
+ onValue(ref(db,base+'/status'), snap=>{status=snap.val();paint();},error=>el('feedback').textContent='Status access failed: '+error.code);
+ onValue(ref(db,base+'/history'), snap=>{
+   const vals=snap.val();const arr=(Array.isArray(vals)?vals:Object.values(vals||{})).filter(x=>Number(x)>1700000000).map(Number).sort((a,b)=>b-a).slice(0,10);
+   el('history').replaceChildren();if(!arr.length){const li=document.createElement('li');li.textContent='No completed feedings reported yet';el('history').append(li)}
+   else arr.forEach(ts=>{const li=document.createElement('li');li.textContent=fmt(ts);el('history').append(li)});
+ },error=>el('feedback').textContent='History access failed: '+error.code);
+ onValue(ref(db,base+'/ack'), snap=>{lastAck=snap.val();if(currentId&&lastAck?.id===currentId){pending=false;el('feedback').textContent='Feeder response: '+lastAck.result;paint();}});
+}catch(e){el('feedback').textContent='Connection failed: '+(e.code||e.message)}
+feed.addEventListener('click',async()=>{
+ if(!connected||pending)return;
+ if(!confirm('Request one feeding cycle now?'))return;
+ pending=true;paint();currentId=crypto.randomUUID();el('feedback').textContent='Sending feeding request...';
+ try{await set(ref(db,base+'/command'),{id:currentId,action:'feed',createdAt:serverTimestamp()});el('feedback').textContent='Request sent. Awaiting feeder acknowledgement...';}
+ catch(e){pending=false;el('feedback').textContent='Request failed: '+(e.code||e.message);paint();}
+});
+</script></body></html>
