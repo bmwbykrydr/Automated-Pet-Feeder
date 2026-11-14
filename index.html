@@ -1,6 +1,6 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Remote Pet Feeder</title>
 <style>body{font-family:system-ui,-apple-system,Segoe UI,sans-serif;background:#f5f7fa;color:#17212e;margin:0;padding:28px 14px}.wrap{max-width:520px;margin:auto}h1{text-align:center;font-size:1.9rem}section{background:white;border:1px solid #e0e5eb;border-radius:14px;padding:22px;margin:16px 0;box-shadow:0 2px 9px #18283c09}button{width:100%;background:#1769aa;color:white;border:0;border-radius:11px;padding:17px;font-size:1.3rem;font-weight:700;cursor:pointer}button:disabled{opacity:.45;cursor:not-allowed}#cooldown{font-weight:650;margin:10px 0 0;min-height:1.3em}.muted{color:#667481}#next{font-size:1.45rem;font-weight:650;margin-top:10px}#feedback{font-size:.95rem;min-height:1.4em;margin:14px 0 0}ol{padding-left:24px;line-height:2}li{border-bottom:1px solid #f0f0f0}small{display:block;color:#607183;margin-top:8px}</style></head>
-<body><main class="wrap"><h1>Remote Pet Feeder</h1><section><button id="feed" disabled>Feed Now</button><p id="cooldown" role="timer" aria-live="off">Checking remote-feed availability...</p><p id="feedback" role="status">Connecting...</p></section><section><h2>Next Automatic Feeding</h2><div id="next">Waiting for feeder status</div><small id="health">Device status not yet available</small></section><section><h2>Last Ten Feedings</h2><ol id="history"><li>No completed feedings reported yet</li></ol><small>Completed feedings only. Older records may display Unknown until new feedings replace them.</small></section></main>
+<body><main class="wrap"><h1>Remote Pet Feeder</h1><section><button id="feed" disabled>Feed Now</button><p id="cooldown" role="timer" aria-live="off">Checking remote-feed availability...</p><p id="feedback" role="status">Connecting...</p></section><section><h2>Next Automatic Feeding</h2><div id="next">Waiting for feeder status</div><small id="health">Device status not yet available</small></section><section><h2>Last Ten Feedings</h2><ol id="history"><li>No feeding events reported yet</li></ol><small>Shows successful feedings and pulse-limit stops. Older records may show Unknown for the source.</small></section></main>
 <script type="module">
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js';
 import {getAuth,signInAnonymously} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js';
@@ -41,22 +41,22 @@ try{
  onValue(ref(db,base+'/history'), snap=>{
    const vals=snap.val();
    // Older firmware stored epoch numbers; the new firmware stores
-   // {timestamp, source} objects. Support both without losing old entries.
+   // {timestamp, source, result} objects. Support older entries too.
    const entries=(Array.isArray(vals)?vals:Object.values(vals||{}))
      .map(value => typeof value==='object' && value!==null
-       ? {timestamp:Number(value.timestamp),source:String(value.source||'Unknown')}
-       : {timestamp:Number(value),source:'Unknown'})
+       ? {timestamp:Number(value.timestamp),source:String(value.source||'Unknown'),result:String(value.result||'Completed')}
+       : {timestamp:Number(value),source:'Unknown',result:'Completed'})
      .filter(entry=>Number.isFinite(entry.timestamp)&&entry.timestamp>1700000000)
      .sort((a,b)=>b.timestamp-a.timestamp).slice(0,10);
    el('history').replaceChildren();
    if(!entries.length){
      const li=document.createElement('li');
-     li.textContent='No completed feedings reported yet';
+     li.textContent='No feeding events reported yet';
      el('history').append(li);
    }else entries.forEach(entry=>{
      const li=document.createElement('li');
      const source=['Manual','Remote','Scheduled'].includes(entry.source)?entry.source:'Unknown';
-     li.textContent=`${fmt(entry.timestamp)} — ${source}`;
+     li.textContent=`${fmt(entry.timestamp)} — ${source}${entry.result==='Pulse Limit Reached'?' — Pulse Limit Reached':''}`;
      el('history').append(li);
    });
  },error=>el('feedback').textContent='History access failed: '+error.code);
