@@ -1,16 +1,23 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Remote Pet Feeder</title>
-<style>body{font-family:system-ui,-apple-system,Segoe UI,sans-serif;background:#f5f7fa;color:#17212e;margin:0;padding:28px 14px}.wrap{max-width:520px;margin:auto}h1{text-align:center;font-size:1.9rem}section{background:white;border:1px solid #e0e5eb;border-radius:14px;padding:22px;margin:16px 0;box-shadow:0 2px 9px #18283c09}button{width:100%;background:#1769aa;color:white;border:0;border-radius:11px;padding:17px;font-size:1.3rem;font-weight:700;cursor:pointer}button:disabled{opacity:.45;cursor:not-allowed}#cooldown{font-weight:650;margin:10px 0 0;min-height:1.3em}.muted{color:#667481}#next{font-size:1.45rem;font-weight:650;margin-top:10px}#feedback{font-size:.95rem;min-height:1.4em;margin:14px 0 0}ol{padding-left:24px;line-height:2}li{border-bottom:1px solid #f0f0f0}small{display:block;color:#607183;margin-top:8px}</style></head>
-<body><main class="wrap"><h1>Remote Pet Feeder</h1><section><button id="feed" disabled>Feed Now</button><p id="cooldown" role="timer" aria-live="off">Checking remote-feed availability...</p><p id="feedback" role="status">Connecting...</p></section><section><h2>Next Automatic Feeding</h2><div id="next">Waiting for feeder status</div><small id="health">Device status not yet available</small></section><section><h2>Last Ten Feedings</h2><ol id="history"><li>No feeding events reported yet</li></ol><small>Shows successful feedings and pulse-limit stops. Older records may show Unknown for the source.</small></section></main>
+<style>body{font-family:system-ui,-apple-system,Segoe UI,sans-serif;background:#f5f7fa;color:#17212e;margin:0;padding:28px 14px}.wrap{max-width:520px;margin:auto}h1{text-align:center;font-size:1.9rem}section{background:white;border:1px solid #e0e5eb;border-radius:14px;padding:22px;margin:16px 0;box-shadow:0 2px 9px #18283c09}button{width:100%;background:#1769aa;color:white;border:0;border-radius:11px;padding:17px;font-size:1.3rem;font-weight:700;cursor:pointer}button:disabled{opacity:.45;cursor:not-allowed}.setting{margin:16px 0}.setting label{display:block;font-weight:650;margin-bottom:6px}.setting select,.setting input{font:inherit;padding:10px;width:100%;box-sizing:border-box;border:1px solid #b8c6d1;border-radius:7px}.setting button{font-size:1rem;padding:10px;margin-top:7px;background:#205e87}.setting small{margin-top:5px}.setting .result{color:#275b38;min-height:1em;margin-top:6px}.setting .result.error{color:#a32128}#cooldown{font-weight:650;margin:10px 0 0;min-height:1.3em}.muted{color:#667481}#next{font-size:1.45rem;font-weight:650;margin-top:10px}#feedback{font-size:.95rem;min-height:1.4em;margin:14px 0 0}ol{padding-left:24px;line-height:2}li{border-bottom:1px solid #f0f0f0}small{display:block;color:#607183;margin-top:8px}</style></head>
+<body><main class="wrap"><h1>Remote Pet Feeder</h1><section><button id="feed" disabled>Feed Now</button><p id="cooldown" role="timer" aria-live="off">Checking remote-feed availability...</p><p id="feedback" role="status">Connecting...</p></section><section><h2>Next Automatic Feeding</h2><div id="next">Waiting for feeder status</div><small id="health">Device status not yet available</small></section><section id="settingsPanel"><h2>Feeder Settings</h2><p class="muted">Values shown are confirmed by the feeder. Changes apply while the motor is idle.</p><div class="setting"><label for="adminEmail">Administrator email (required to save settings)</label><input id="adminEmail" type="email" autocomplete="username" placeholder="Administrator email"><label for="adminPassword">Administrator password</label><input id="adminPassword" type="password" autocomplete="current-password" placeholder="Password"><button id="settingsLogin">Unlock Settings</button><div class="result" id="settingsLoginResult" role="status"></div></div>
+<div class="setting"><label for="microsteps">Microsteps</label><select id="microsteps"><option value="1">1 — Full step</option><option value="2">2 — Half step</option><option value="4">4 — Quarter step</option><option value="8">8 — Eighth step</option></select><button data-setting="microsteps" disabled>Save Microsteps</button><div class="result" id="microstepsResult" role="status"></div></div>
+<div class="setting"><label for="offset">Offset (extra STEP pulses)</label><input type="number" id="offset" min="0" max="500" step="1" placeholder="Waiting for feeder"><button data-setting="offset" disabled>Save Offset</button><div class="result" id="offsetResult" role="status"></div></div>
+<div class="setting"><label for="interval">Feed Interval (hours)</label><select id="interval"><option value="900">0.25 hours (15 minutes)</option><option value="1800">0.5 hours (30 minutes)</option><option value="3600">1 hour</option><option value="7200">2 hours</option><option value="14400">4 hours</option><option value="21600">6 hours</option></select><button data-setting="interval" disabled>Save Feed Interval</button><div class="result" id="intervalResult" role="status"></div></div>
+<div class="setting"><label for="feedLength">Feed Length (maximum STEP pulses)</label><input type="number" id="feedLength" min="1" max="30000" step="1" placeholder="Waiting for feeder"><small>This is the maximum STEP pulse count, not motor run-time. The 15-second motor safety limit still applies.</small><button data-setting="feedLength" disabled>Save Feed Length</button><div class="result" id="feedLengthResult" role="status"></div></div>
+<small id="settingsHealth">Waiting for current feeder settings...</small></section><section><h2>Last Ten Feedings</h2><ol id="history"><li>No feeding events reported yet</li></ol><small>Shows successful feedings and pulse-limit stops. Older records may show Unknown for the source.</small></section></main>
 <script type="module">
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js';
-import {getAuth,signInAnonymously} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js';
+import {getAuth,signInAnonymously,signInWithEmailAndPassword} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js';
 import {getDatabase,ref,onValue,set,serverTimestamp} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-database.js';
 // Paste your Firebase project's Web app configuration here. This public config is NOT a password.
 const firebaseConfig={apiKey:'AIzaSyATmejNhQxGOmjT-ABwRQXV6Vqt1DUlGyA',authDomain:'automated-pet-feeder-1cac2.firebaseapp.com',databaseURL:'https://automated-pet-feeder-1cac2-default-rtdb.firebaseio.com',projectId:'automated-pet-feeder-1cac2',appId:'1:277754658589:web:f3cb8f92cee591f95c6bf4'};
 const base='feeders/feeder1';
 const el=(id)=>document.getElementById(id); const feed=el('feed');
-let db, connected=false, status=null, lastAck=null, pending=false, currentId='';
+let db, adminDb=null, connected=false, status=null, lastAck=null, pending=false, currentId='';
 let localReadyAtMs=0, localAcceptedAtMs=0;
+const settingNames=['microsteps','offset','interval','feedLength'];
+const settingPending={};
 const COOLDOWN_MS=60000;
 function nextRemoteReadyMs(){
  const reported=Number(status?.remoteReadyAt||0)*1000;
@@ -20,6 +27,40 @@ function nextRemoteReadyMs(){
  return Math.max(useLocal?localReadyAtMs:0,Number.isFinite(reported)?reported:0);
 }
 const fmt=(sec)=>new Date(sec*1000).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'});
+function actualSetting(key){
+ if(!status)return null;
+ const value=key==='interval' ? Number(status.intervalMs ?? Number(status.interval)*1000) : Number(status[key]);
+ return Number.isFinite(value) ? value : null;
+}
+function syncSettings(){
+ const fresh=Number(status?.updatedAt)>0 && Math.abs(Date.now()-Number(status.updatedAt))<90000;
+ const idle=fresh && status?.mode==='IDLE';
+ for(const key of settingNames){
+   const control=el(key),btn=document.querySelector(`[data-setting="${key}"]`);
+   const value=actualSetting(key);
+   btn.disabled=!idle||!adminDb||value===null||!!settingPending[key];
+   if(value===null)continue;
+   const desired=key==='interval'?Math.round(value/1000):value;
+   if(key==='interval' && !Array.from(control.options).some(o=>Number(o.value)===desired)){
+     let option=control.querySelector('option[data-custom]');
+     if(!option){option=document.createElement('option');option.dataset.custom='1';control.prepend(option);}
+     option.value=String(desired);option.textContent=`Current custom interval (${value/3600000} hours)`;
+   }
+   if(document.activeElement!==control && !control.dataset.edited) control.value=String(desired);
+   if(settingPending[key]!==undefined && Number(settingPending[key].value)===value && Number(status.updatedAt)>settingPending[key].after){
+     delete settingPending[key];control.dataset.edited='';control.value=String(desired);
+     const msg=el(key+'Result');msg.textContent='Saved and confirmed by feeder';msg.classList.remove('error');
+     btn.disabled=!idle||!adminDb;
+   }
+ }
+ el('settingsHealth').textContent=fresh?'Device settings last confirmed '+new Date(Number(status.updatedAt)).toLocaleTimeString():'Settings unavailable until device is online';
+}
+function validSetting(key,value){
+ return Number.isSafeInteger(value) && (key==='microsteps'?[1,2,4,8].includes(value):
+   key==='offset'?value>=0&&value<=500:
+   key==='interval'?[900,1800,3600,7200,14400,21600].includes(value):
+   value>=1&&value<=30000);
+}
 function paint(){
  const mode=status?.mode||'UNKNOWN'; const updated=Number(status?.updatedAt||0);
  const fresh=updated>0 && (Date.now()-updated)<90000 && (Date.now()-updated)>-15000;
@@ -29,6 +70,7 @@ function paint(){
  el('cooldown').textContent=remaining>0
    ? `Next remote feed available in ${Math.floor(remaining/60)}:${String(remaining%60).padStart(2,'0')}`
    : connected ? 'Ready to feed now' : 'Remote feeding unavailable until device is online and idle';
+ syncSettings();
  el('health').textContent=`Device: ${mode}${fresh?' (online)':' (offline/stale)'}`;
  if(!fresh || !Number.isFinite(Number(status?.nextSeconds)))el('next').textContent='Unavailable (device offline)';
  else if(mode==='FAULT')el('next').textContent='Unavailable — motor fault';
@@ -78,6 +120,40 @@ try{
  });
 }catch(e){el('feedback').textContent='Connection failed: '+(e.code||e.message)}
 setInterval(paint,1000); // Live countdown even between Firebase status updates.
+el('settingsLogin').addEventListener('click',async()=>{
+ const message=el('settingsLoginResult');
+ const email=el('adminEmail').value.trim(),password=el('adminPassword').value;
+ if(!email||!password){message.textContent='Enter an administrator email and password';return;}
+ message.textContent='Verifying administrator...';
+ try{
+   const adminApp=initializeApp(firebaseConfig,'feeder-settings-admin');
+   await signInWithEmailAndPassword(getAuth(adminApp),email,password);
+   adminDb=getDatabase(adminApp);
+   el('adminPassword').value='';
+   message.textContent='Administrator signed in. Settings can now be saved.';
+   syncSettings();
+ }catch(e){message.textContent='Sign-in failed: '+(e.code||e.message);}
+});
+for(const key of settingNames){
+ const control=el(key),button=document.querySelector(`[data-setting="${key}"]`);
+ control.addEventListener('input',()=>control.dataset.edited='1');
+ button.addEventListener('click',async()=>{
+   if(!connected||!adminDb||settingPending[key])return;
+   const value=Number(control.value);
+   const savedValue=key==='interval'?value*1000:value;
+   const msg=el(key+'Result');msg.classList.remove('error');
+   if(!validSetting(key,value)){
+     msg.textContent='Invalid setting. Check the allowed values.';msg.classList.add('error');return;
+   }
+   settingPending[key]={value:savedValue,after:Number(status?.updatedAt||0)};button.disabled=true;msg.textContent='Sent; waiting for feeder confirmation...';
+   try{
+     await set(ref(adminDb,base+'/settings/'+key),value);
+   }catch(e){
+     delete settingPending[key];button.disabled=false;
+     msg.textContent='Save failed: '+(e.code||e.message);msg.classList.add('error');
+   }
+ });
+}
 feed.addEventListener('click',async()=>{
  if(!connected||pending||nextRemoteReadyMs()>Date.now())return;
  if(!confirm('Request one feeding cycle now?'))return;
